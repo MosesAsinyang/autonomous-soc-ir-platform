@@ -1,12 +1,12 @@
 services:
   # --- SHUFFLE DATABASE ---
-  opensearch:
+  shuffle-opensearch:
     image: opensearchproject/opensearch:2.11.0
-    container_name: opensearch
-    hostname: opensearch
+    container_name: shuffle-opensearch
+    hostname: shuffle-opensearch
     restart: always
     environment:
-      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "OPENSEARCH_JAVA_OPTS=-Xms256m -Xmx256m"
       - "bootstrap.memory_lock=true"
       - "DISABLE_INSTALL_DEMO_CONFIGS=true"
       - "DISABLE_SECURITY_PLUGIN=true"
@@ -20,6 +20,10 @@ services:
         hard: 65536
     ports:
       - "9200:9200"
+    networks:
+      default:
+        aliases:
+          - wazuh.indexer
 
   # --- SHUFFLE BACKEND ---
   shuffle-backend:
@@ -32,9 +36,9 @@ services:
     environment:
       - BACKEND_HOSTNAME=shuffle-backend
       - SHUFFLE_APP_AUTODEPLOY=true
-      - SHUFFLE_OPENSEARCH_URL=http://opensearch:9200
+      - SHUFFLE_OPENSEARCH_URL=http://shuffle-opensearch:9200
     depends_on:
-      - opensearch
+      - shuffle-opensearch
 
   # --- SHUFFLE FRONTEND ---
   shuffle-frontend:
@@ -59,3 +63,30 @@ services:
       - "1514:1514/udp"
       - "1515:1515"
       - "55000:55000"
+
+  # --- WAZUH DASHBOARD ---
+  wazuh-dashboard:
+    image: wazuh/wazuh-dashboard:4.7.2
+    container_name: wazuh-dashboard
+    restart: always
+    ports:
+      - "5601:5601"
+    environment:
+      - WAZUH_MANAGER_SERVER=wazuh-manager
+    depends_on:
+      - wazuh-manager
+
+  shuffle-orborus:
+    image: ghcr.io/shuffle/shuffle-orborus:latest
+    container_name: shuffle-orborus
+    hostname: shuffle-orborus
+    environment:
+      - SHUFFLE_APP_HOTLOAD=true
+      - BASE_URL=http://shuffle-backend:5001
+      - DOCKER_API_VERSION=1.40
+      - ENVIRONMENT_NAME=default
+      - SHUFFLE_PASSTHROUGH=true
+      - CLEANUP=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
